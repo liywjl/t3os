@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -240,6 +241,34 @@ class DesktopMcpTests(unittest.TestCase):
                 self.assertTrue(server.answers(str(path)))
             self.assertTrue(path.exists())
             self.assertFalse(server.answers(str(path)))
+
+    def test_a_session_without_a_screen_gets_one_after_the_service_restarts(self):
+        server = load_server()
+
+        def serve_one_request(reply: dict) -> threading.Thread:
+            listener = socket.socket(socket.AF_UNIX)
+            listener.bind(f"{server.SPACES}/ctl.sock")
+            listener.listen()
+
+            def answer():
+                with listener, listener.accept()[0] as conn, conn.makefile() as requests:
+                    requests.readline()
+                    conn.sendall(json.dumps(reply).encode() + b"\n")
+
+            service = threading.Thread(target=answer, daemon=True)
+            service.start()
+            return service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server.SPACES = tmp
+            service = serve_one_request({"error": "all 40 spaces are in use"})
+            with self.assertRaisesRegex(RuntimeError, "all 40 spaces are in use"):
+                server.daemon({"op": "create"})
+            service.join(10)
+            os.remove(f"{tmp}/ctl.sock")
+            serve_one_request({"n": 1, "display": ":101"})
+            self.assertEqual(server.daemon({"op": "create"}), {"n": 1, "display": ":101"})
+            server.drop()
 
     @unittest.skipUnless(sys.platform == "linux", "needs /proc")
     def test_apps_still_open_after_the_session_folder_is_removed(self):

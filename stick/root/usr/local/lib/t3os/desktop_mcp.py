@@ -84,10 +84,9 @@ def daemon(msg: dict, retry: bool = True) -> dict:
             conn.close()
             raise RuntimeError(f"the screen service does not answer ({error}). After a start of the PC it "
                                "can need 40 seconds. Wait, then try again.") from None
-        space["conn"], space["io"] = conn, conn.makefile("rw")
+        space["conn"], space["io"] = conn, conn.makefile()
     try:
-        space["io"].write(json.dumps(msg) + "\n")
-        space["io"].flush()
+        space["conn"].sendall((json.dumps(msg) + "\n").encode())
         line = space["io"].readline()
         if not line:
             raise ConnectionError("the t3os-space daemon closed the connection")
