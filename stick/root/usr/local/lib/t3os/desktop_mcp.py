@@ -158,12 +158,13 @@ def display() -> str:
             # The daemon restarted, or the screen's X server died. Dropping the
             # connection deletes what is left of it; make a new one.
             drop()
+            session["lost_screen"] = True
         if "display" not in space:
             with open(f"/proc/{os.getppid()}/comm") as f:
                 agent = f.read().strip()
             space.update(daemon({"op": "create", "key": session["key"],
                                  "label": f"{agent.capitalize()} · {os.path.basename(folder()) or '/'}"}))
-            if old:
+            if session.pop("lost_screen", False):
                 notices.append(f"Your old screen is gone. You now have a new empty screen, "
                                f"DISPLAY={space['display']}. Start your apps again on "
                                f"DISPLAY={space['display']}.")

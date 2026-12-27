@@ -189,6 +189,21 @@ class DesktopMcpTests(unittest.TestCase):
         with mock.patch.object(subprocess, "run", run):
             self.assertEqual(server.windows(), "0x40000c 2 -4 604 289 notes")
 
+    def test_a_new_screen_is_told_also_when_the_service_was_still_starting(self):
+        server = load_server()
+        server.SHARED_DISPLAY = None
+        screen = {"n": 1, "display": ":101"}
+        replies = [screen, RuntimeError("the screen service does not answer"), screen]
+        with mock.patch.multiple(server, daemon=mock.Mock(side_effect=replies), owned=lambda: False), \
+                mock.patch.object(server, "open", mock.mock_open(read_data="claude\n"), create=True):
+            server.display()
+            self.assertEqual(server.told(), "ok")
+            with self.assertRaisesRegex(RuntimeError, "does not answer"):
+                server.display()
+            server.display()
+            self.assertIn("You now have a new empty screen, DISPLAY=:101", server.told())
+            self.assertEqual(server.told(), "ok")
+
     @unittest.skipUnless(sys.platform == "linux", "needs /proc")
     def test_screenshot_fails_when_its_screen_is_replaced_during_it(self):
         server = load_server()
