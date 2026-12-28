@@ -208,6 +208,7 @@ netplan() {
 ip() { echo 'default via 192.0.2.1'; }
 ping() { return 1; }
 curl() { test "$https" = up; }
+timeout() { shift; "$@"; }
 tailscale() { echo "{\"BackendState\": \"${state:-Running}\"}"; }
 logger() { :; }
 systemctl() { if [ "$1" = -q ]; then [ -z "$disabled" ]; else echo "$*"; fi; }
@@ -231,6 +232,20 @@ netplan() { echo "$*"; }
             actions = "".join(check("down") for _ in range(10))
             self.assertEqual(actions.count("apply"), 4)
             self.assertNotIn("reboot", actions)
+
+    def test_a_tailscaled_that_hangs_is_restarted(self):
+        script = (STICK / "root/usr/local/sbin/net-watchdog").read_text()
+        script = script.replace("/run/net-watchdog.count", "count")
+        mocks = r"""
+ip() { echo 'default via 192.0.2.1'; }
+ping() { :; }
+timeout() { return 124; }
+tailscale() { sleep 60; }
+systemctl() { [ "$1" = -q ] || echo "$*"; }
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = subprocess.check_output(["sh", "-c", mocks + script], cwd=tmp, text=True, timeout=10)
+        self.assertEqual(out, "restart tailscaled\n")
 
     def test_wifi_that_is_soft_blocked_gets_unblocked_at_every_boot(self):
         script = (STICK / "root/usr/local/sbin/t3os-wifi").read_text()
